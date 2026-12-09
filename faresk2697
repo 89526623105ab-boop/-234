@@ -59,12 +59,12 @@
 <div id="wrap">
   <canvas id="game" width="600" height="400"></canvas>
   <button id="btnPause">⏸</button>
-  <div id="hint">Управление: ↑ ↓ на клавиатуре, мышь или палец</div>
+  <div id="hint">↑ ↓ / W S — клавиатура · мышь · палец</div>
 </div>
 
 <script>
 /* ============================================================
-   ПИНГ-ПОНГ  —  полная версия
+   ПИНГ-ПОНГ — перезаписанная версия
    Управление: клавиатура / мышь / сенсор (палец)
    ============================================================ */
 
@@ -76,23 +76,24 @@ const H = canvas.height;
 // ---------- Настройки ----------
 const paddleW = 10;
 const paddleH = 80;
-const WIN_SCORE = 10;          // до скольки очков играем
-const BASE_SPEED = 4;          // базовая скорость мяча
+const WIN_SCORE = 10;
+const BASE_SPEED = 4;
 
 // ---------- Объекты ----------
-const player = { x: 10,  y: H/2 - paddleH/2, score: 0 };
-const ai     = { x: W - 10 - paddleW, y: H/2 - paddleH/2, score: 0 };
-const ball   = { x: W/2, y: H/2, r: 8, dx: BASE_SPEED, dy: 3, color: "#0f0" };
+const player = { x: 10, y: H / 2 - paddleH / 2, score: 0 };
+const ai     = { x: W - 10 - paddleW, y: H / 2 - paddleH / 2, score: 0 };
+const ball   = { x: W / 2, y: H / 2, r: 8, dx: BASE_SPEED, dy: 3, color: "#0f0" };
 
 let paused = false;
 let gameOver = false;
 let winner = "";
 
-// ---------- Звук (Web Audio API — без файлов) ----------
+// ---------- Звук (Web Audio API, без файлов) ----------
 let audioCtx = null;
 function beep(freq, duration, type = "square", volume = 0.08) {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     osc.type = type;
@@ -105,16 +106,20 @@ function beep(freq, duration, type = "square", volume = 0.08) {
     osc.stop(audioCtx.currentTime + duration);
   } catch (e) {}
 }
-const sfxHit    = () => beep(420, 0.08, "square");
-const sfxWall   = () => beep(300, 0.05, "triangle");
-const sfxScore  = () => beep(660, 0.18, "sine");
-const sfxWin    = () => { beep(523,0.15); setTimeout(()=>beep(659,0.15),150); setTimeout(()=>beep(784,0.3),300); };
+const sfxHit   = () => beep(420, 0.08, "square");
+const sfxWall  = () => beep(300, 0.05, "triangle");
+const sfxScore = () => beep(660, 0.18, "sine");
+const sfxWin   = () => {
+  beep(523, 0.15);
+  setTimeout(() => beep(659, 0.15), 150);
+  setTimeout(() => beep(784, 0.3), 300);
+};
 
 // ---------- Управление ----------
 const keys = {};
 document.addEventListener("keydown", e => {
   keys[e.key] = true;
-  if (e.key === " ") togglePause();
+  if (e.key === " ") { e.preventDefault(); togglePause(); }
 });
 document.addEventListener("keyup", e => keys[e.key] = false);
 
@@ -126,11 +131,9 @@ canvas.addEventListener("mousemove", e => {
   movePlayerTo(y);
 });
 
-// Тач / сенсор
-let touchActive = false;
+// Сенсор / палец
 canvas.addEventListener("touchstart", e => {
   e.preventDefault();
-  touchActive = true;
   handleTouch(e);
 }, { passive: false });
 canvas.addEventListener("touchmove", e => {
@@ -139,7 +142,6 @@ canvas.addEventListener("touchmove", e => {
 }, { passive: false });
 canvas.addEventListener("touchend", e => {
   e.preventDefault();
-  touchActive = false;
 }, { passive: false });
 
 function handleTouch(e) {
@@ -152,6 +154,7 @@ function handleTouch(e) {
 }
 
 function movePlayerTo(y) {
+  if (paused || gameOver) return;
   player.y = y - paddleH / 2;
   clampPaddle(player);
 }
@@ -160,39 +163,44 @@ function clampPaddle(p) {
   p.y = Math.max(0, Math.min(H - paddleH, p.y));
 }
 
-// Кнопка паузы
+// ---------- Пауза ----------
 const btnPause = document.getElementById("btnPause");
 btnPause.addEventListener("click", togglePause);
+
 function togglePause() {
   if (gameOver) { restartGame(); return; }
   paused = !paused;
   btnPause.textContent = paused ? "▶" : "⏸";
 }
 
-// ---------- Игра ----------
+// ---------- Игровая логика ----------
 function resetBall(dir) {
-  ball.x = W/2;
-  ball.y = H/2;
-  const angle = (Math.random() * Math.PI / 3) - Math.PI / 6; // -30°..+30°
+  ball.x = W / 2;
+  ball.y = H / 2;
+  const angle = (Math.random() * Math.PI / 3) - Math.PI / 6;
   const speed = BASE_SPEED + (player.score + ai.score) * 0.15;
   ball.dx = Math.cos(angle) * speed * dir;
   ball.dy = Math.sin(angle) * speed;
-  // случайный цвет
   const hues = [120, 180, 280, 40, 320];
-  ball.color = `hsl(${hues[Math.floor(Math.random()*hues.length)]}, 100%, 60%)`;
+  ball.color = `hsl(${hues[Math.floor(Math.random() * hues.length)]}, 100%, 60%)`;
 }
 
 function restartGame() {
   player.score = 0;
   ai.score = 0;
-  player.y = H/2 - paddleH/2;
-  ai.y = H/2 - paddleH/2;
+  player.y = H / 2 - paddleH / 2;
+  ai.y = H / 2 - paddleH / 2;
   gameOver = false;
   paused = false;
   winner = "";
   btnPause.textContent = "⏸";
   resetBall(Math.random() > 0.5 ? 1 : -1);
   ball.color = "#0f0";
+}
+
+function checkWin() {
+  if (player.score >= WIN_SCORE) { gameOver = true; winner = "ИГРОК"; sfxWin(); }
+  else if (ai.score >= WIN_SCORE) { gameOver = true; winner = "ИИ"; sfxWin(); }
 }
 
 function update() {
@@ -207,13 +215,13 @@ function update() {
   // ИИ
   const aiCenter = ai.y + paddleH / 2;
   const aiSpeed = 4 + (player.score + ai.score) * 0.1;
-  if (ball.dy !== 0 || ball.x > W/2) {
+  if (ball.x > W / 2) {
     if (ball.y > aiCenter + 8) ai.y += aiSpeed;
     else if (ball.y < aiCenter - 8) ai.y -= aiSpeed;
   }
   clampPaddle(ai);
 
-  // Движение мяча
+  // Мяч
   ball.x += ball.dx;
   ball.y += ball.dy;
 
@@ -235,9 +243,9 @@ function update() {
       ball.x - ball.r > player.x - 20 &&
       ball.y > player.y && ball.y < player.y + paddleH) {
     ball.x = player.x + paddleW + ball.r;
-    const hit = (ball.y - (player.y + paddleH/2)) / (paddleH/2);
+    const hit = (ball.y - (player.y + paddleH / 2)) / (paddleH / 2);
     const speed = Math.min(Math.hypot(ball.dx, ball.dy) * 1.05, 14);
-    const angle = hit * (Math.PI / 3); // -60°..+60°
+    const angle = hit * (Math.PI / 3);
     ball.dx = Math.cos(angle) * speed;
     ball.dy = Math.sin(angle) * speed;
     sfxHit();
@@ -249,7 +257,7 @@ function update() {
       ball.x + ball.r < ai.x + paddleW + 20 &&
       ball.y > ai.y && ball.y < ai.y + paddleH) {
     ball.x = ai.x - ball.r;
-    const hit = (ball.y - (ai.y + paddleH/2)) / (paddleH/2);
+    const hit = (ball.y - (ai.y + paddleH / 2)) / (paddleH / 2);
     const speed = Math.min(Math.hypot(ball.dx, ball.dy) * 1.05, 14);
     const angle = Math.PI - hit * (Math.PI / 3);
     ball.dx = Math.cos(angle) * speed;
@@ -272,37 +280,31 @@ function update() {
   }
 }
 
-function checkWin() {
-  if (player.score >= WIN_SCORE) { gameOver = true; winner = "ИГРОК"; sfxWin(); }
-  else if (ai.score >= WIN_SCORE) { gameOver = true; winner = "ИИ"; sfxWin(); }
-}
-
 // ---------- Отрисовка ----------
 function draw() {
-  // фон
   ctx.fillStyle = "#111";
   ctx.fillRect(0, 0, W, H);
 
-  // центральная линия
+  // Центральная линия
   ctx.strokeStyle = "#2a2a3a";
   ctx.setLineDash([12, 12]);
   ctx.beginPath();
-  ctx.moveTo(W/2, 0);
-  ctx.lineTo(W/2, H);
+  ctx.moveTo(W / 2, 0);
+  ctx.lineTo(W / 2, H);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // ракетки
+  // Ракетки
+  ctx.shadowBlur = 15;
   ctx.fillStyle = "#00e676";
   ctx.shadowColor = "#00e676";
-  ctx.shadowBlur = 15;
   ctx.fillRect(player.x, player.y, paddleW, paddleH);
   ctx.fillStyle = "#ff5252";
   ctx.shadowColor = "#ff5252";
   ctx.fillRect(ai.x, ai.y, paddleW, paddleH);
   ctx.shadowBlur = 0;
 
-  // мяч
+  // Мяч
   ctx.fillStyle = ball.color;
   ctx.shadowColor = ball.color;
   ctx.shadowBlur = 20;
@@ -311,38 +313,38 @@ function draw() {
   ctx.fill();
   ctx.shadowBlur = 0;
 
-  // счёт
+  // Счёт
   ctx.fillStyle = "#fff";
   ctx.font = "bold 36px Arial";
   ctx.textAlign = "center";
-  ctx.fillText(player.score, W/2 - 50, 50);
-  ctx.fillText(ai.score, W/2 + 50, 50);
+  ctx.fillText(player.score, W / 2 - 50, 50);
+  ctx.fillText(ai.score, W / 2 + 50, 50);
 
-  // пауза
+  // Пауза
   if (paused && !gameOver) {
     ctx.fillStyle = "rgba(0,0,0,0.6)";
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "#0f0";
     ctx.font = "bold 42px Arial";
-    ctx.fillText("ПАУЗА", W/2, H/2);
+    ctx.fillText("ПАУЗА", W / 2, H / 2);
     ctx.font = "18px Arial";
     ctx.fillStyle = "#aaa";
-    ctx.fillText("Пробел или ⏸ — продолжить", W/2, H/2 + 40);
+    ctx.fillText("Пробел или ⏸ — продолжить", W / 2, H / 2 + 40);
   }
 
-  // победа
+  // Победа
   if (gameOver) {
     ctx.fillStyle = "rgba(0,0,0,0.75)";
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = winner === "ИГРОК" ? "#00e676" : "#ff5252";
     ctx.font = "bold 44px Arial";
-    ctx.fillText(`ПОБЕДА: ${winner}`, W/2, H/2 - 30);
+    ctx.fillText(`ПОБЕДА: ${winner}`, W / 2, H / 2 - 30);
     ctx.fillStyle = "#fff";
     ctx.font = "bold 30px Arial";
-    ctx.fillText(`${player.score} : ${ai.score}`, W/2, H/2 + 20);
+    ctx.fillText(`${player.score} : ${ai.score}`, W / 2, H / 2 + 20);
     ctx.fillStyle = "#aaa";
     ctx.font = "18px Arial";
-    ctx.fillText("Нажми ⏸ или пробел для рестарта", W/2, H/2 + 60);
+    ctx.fillText("Нажми ⏸ или пробел для рестарта", W / 2, H / 2 + 60);
   }
 }
 
